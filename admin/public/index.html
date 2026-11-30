@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>软考题库管理</title>
+  <link rel="stylesheet" href="admin.css" />
+</head>
+<body>
+  <header class="header">
+    <div class="header-row">
+      <div>
+        <h1>软考题库管理</h1>
+        <p class="sub">历年真题 · 模拟试卷 · 图片上传</p>
+      </div>
+      <div class="header-actions">
+        <span id="userLabel" class="muted"></span>
+        <button type="button" id="btnRebuild" class="btn sm primary">保存题量索引</button>
+        <button type="button" id="btnLogout" class="btn sm">退出</button>
+      </div>
+    </div>
+    <div class="mode-tabs">
+      <button type="button" class="mode-tab active" data-mode="bank">历年真题</button>
+      <button type="button" class="mode-tab" data-mode="mock">模拟试卷</button>
+      <button type="button" class="mode-tab" data-mode="nav">导航(nav.json)</button>
+    </div>
+  </header>
+
+  <main id="layout" class="layout">
+    <aside id="sidebar" class="panel sidebar">
+      <label class="label">科目</label>
+      <select id="subjectSelect" class="select"></select>
+
+      <label class="label">题型</label>
+      <div id="typeTabs" class="tabs"></div>
+
+      <div id="bankSidebar">
+        <div class="sidebar-toolbar">
+          <label class="label">试卷 <span id="paperCount" class="muted"></span></label>
+          <button type="button" id="btnNewPaper" class="btn sm primary">+ 新建</button>
+        </div>
+        <div id="paperList" class="paper-list"></div>
+      </div>
+
+      <div id="mockSidebar" class="hidden">
+        <div class="sidebar-toolbar">
+          <label class="label">模拟卷 <span id="mockCount" class="muted"></span></label>
+          <button type="button" id="btnNewMock" class="btn sm primary">+ 新建</button>
+        </div>
+        <div id="mockList" class="paper-list"></div>
+      </div>
+    </aside>
+
+    <section class="panel main">
+      <div id="emptyTip" class="empty">← 请先选择科目、题型和试卷/模拟卷</div>
+
+      <!-- 历年真题编辑 -->
+      <div id="bankEditor" class="editor hidden">
+        <div class="toolbar">
+          <div>
+            <strong id="paperTitle"></strong>
+            <span id="questionCount" class="muted"></span>
+          </div>
+          <div class="toolbar-actions">
+            <button type="button" id="btnAddQuestion" class="btn primary">+ 新增题目</button>
+            <button type="button" id="btnSaveAll" class="btn success">保存全部</button>
+          </div>
+        </div>
+        <div class="editor-body">
+          <ul id="questionNav" class="q-nav"></ul>
+          <form id="questionForm" class="q-form" onsubmit="return false">
+            <div class="field">
+              <label>题干（支持 HTML）</label>
+              <div class="upload-row">
+                <input id="imgFile" type="file" accept="image/*" class="hidden" />
+                <button type="button" id="btnUploadImg" class="btn sm">上传图片并插入</button>
+                <span id="uploadStatus" class="muted"></span>
+              </div>
+              <textarea id="fQ" rows="8"></textarea>
+              <div id="qPreview" class="preview"></div>
+            </div>
+            <div id="optionFields">
+              <div class="field"><label>选项 A</label><textarea id="fA1" rows="2"></textarea></div>
+              <div class="field"><label>选项 B</label><textarea id="fA2" rows="2"></textarea></div>
+              <div class="field"><label>选项 C</label><textarea id="fA3" rows="2"></textarea></div>
+              <div class="field"><label>选项 D</label><textarea id="fA4" rows="2"></textarea></div>
+              <div class="field">
+                <label>正确答案</label>
+                <select id="fSl">
+                  <option value="A">A</option>
+                  <option value="B">B</option>
+                  <option value="C">C</option>
+                  <option value="D">D</option>
+                </select>
+              </div>
+            </div>
+            <div class="field">
+              <label>解析</label>
+              <textarea id="fJx" rows="4"></textarea>
+            </div>
+            <div class="form-actions">
+              <button type="button" id="btnApply" class="btn">应用到当前题</button>
+              <button type="button" id="btnDelete" class="btn danger">删除当前题</button>
+            </div>
+          </form>
+        </div>
+      </div>
+
+      <!-- 模拟卷编辑 -->
+      <div id="mockEditor" class="editor hidden">
+        <div class="toolbar">
+          <div>
+            <strong id="mockTitle"></strong>
+            <span id="mockQuestionCount" class="muted"></span>
+          </div>
+          <div class="toolbar-actions">
+            <button type="button" id="btnAddMockRef" class="btn primary">+ 从真题引用</button>
+            <button type="button" id="btnSaveMock" class="btn success">保存模拟卷</button>
+            <button type="button" id="btnDeleteMock" class="btn danger">删除模拟卷</button>
+          </div>
+        </div>
+        <div class="mock-meta">
+          <div class="field inline"><label>标题</label><input id="mockName" type="text" /></div>
+          <div class="field inline"><label>时长(分)</label><input id="mockDuration" type="number" min="1" /></div>
+          <div class="field inline"><label>及格分</label><input id="mockPass" type="number" min="0" /></div>
+          <label class="check"><input id="mockEnabled" type="checkbox" checked /> 启用</label>
+        </div>
+        <div class="editor-body mock-body">
+          <ul id="mockQuestionNav" class="q-nav"></ul>
+          <div id="mockRefPanel" class="q-form">
+            <p class="muted">题目引用格式：从历年真题某套试卷选取。保存后小程序可按引用拉题。</p>
+            <div class="field inline">
+              <label>来源试卷 st_id</label>
+              <input id="refStId" type="text" placeholder="如 682" />
+            </div>
+            <div class="field inline">
+              <label>题号(从0)</label>
+              <input id="refIndex" type="number" min="0" value="0" />
+            </div>
+            <button type="button" id="btnConfirmRef" class="btn">添加引用</button>
+            <button type="button" id="btnRemoveMockQ" class="btn danger">移除当前引用</button>
+          </div>
+        </div>
+      </div>
+      <!-- 导航 nav.json 编辑 -->
+      <div id="navEditor" class="editor hidden">
+        <div class="toolbar">
+          <div>
+            <strong>导航编辑</strong>
+            <span class="muted">编辑科目与各题型试卷列表，保存为 nav.json（仍需上传到 CDN）</span>
+          </div>
+          <div class="toolbar-actions">
+            <button type="button" id="btnAddSubject" class="btn primary">+ 新增科目</button>
+            <button type="button" id="btnSaveNav" class="btn success">保存 nav.json</button>
+          </div>
+        </div>
+        <div id="navList" class="nav-list"></div>
+      </div>
+    </section>
+  </main>
+
+  <div id="toast" class="toast hidden"></div>
+  <script src="admin.js"></script>
+</body>
+</html>

@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>登录 - 软考题库管理</title>
+  <link rel="stylesheet" href="admin.css" />
+</head>
+<body class="login-page">
+  <div class="login-card">
+    <h1>软考题库管理</h1>
+    <p class="sub">请登录后管理题目</p>
+    <form id="loginForm">
+      <div class="field">
+        <label>用户名</label>
+        <input id="username" type="text" autocomplete="username" required />
+      </div>
+      <div class="field">
+        <label>密码</label>
+        <input id="password" type="password" autocomplete="current-password" required />
+      </div>
+      <button type="submit" class="btn primary block">登录</button>
+    </form>
+    <p id="loginErr" class="err hidden"></p>
+  </div>
+  <script>
+    const token = localStorage.getItem('admin_token')
+    if (token) {
+      fetch('/api/me', { headers: { Authorization: 'Bearer ' + token } })
+        .then((r) => r.json())
+        .then((d) => { if (d.ok) location.href = '/' })
+    }
+    document.getElementById('loginForm').onsubmit = async (e) => {
+      e.preventDefault()
+      const errEl = document.getElementById('loginErr')
+      errEl.classList.add('hidden')
+      const res = await fetch('/api/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          username: document.getElementById('username').value,
+          password: document.getElementById('password').value,
+        }),
+      })
+      const data = await res.json()
+      if (!data.ok) {
+        errEl.textContent = data.msg || '登录失败'
+        errEl.classList.remove('hidden')
+        return
+      }
+      localStorage.setItem('admin_token', data.token)
+      location.href = '/'
+    }
+  </script>
+</body>
+</html>

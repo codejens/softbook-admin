@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "papers": [
+    {
+      "id": "mock_1781289157327",
+      "km_id": 1,
+      "type": "xuanze",
+      "title": "信息系统项目管理师模拟卷",
+      "duration": 150,
+      "questionCount": 0,
+      "enabled": true,
+      "updatedAt": "2026-06-12T18:32:37.328Z"
+    }
+  ],
+  "updatedAt": "2026-06-12T18:32:37.328Z"
+}

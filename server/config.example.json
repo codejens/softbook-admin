@@ -1,0 +1,15 @@
+{
+  "port": 3752,
+  "wxAppId": "wx5e2338fdc7eb2f3f",
+  "wxAppSecret": "",
+  "jwtSecret": "please-change-this-random-secret",
+  "publicBaseUrl": "",
+  "devMode": false,
+  "wxPay": {
+    "mchId": "",
+    "serialNo": "",
+    "apiV3Key": "",
+    "privateKeyPath": "",
+    "notifyUrl": ""
+  }
+}

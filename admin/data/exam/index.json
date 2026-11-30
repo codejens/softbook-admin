@@ -1,0 +1,399 @@
+{
+  "version": 1,
+  "generatedAt": "2026-05-30T07:56:14.516Z",
+  "imageBase": "exam/images",
+  "cdnBase": "",
+  "subjects": [
+    {
+      "km_id": 1,
+      "name": "信息系统项目管理师",
+      "grade": "高级",
+      "types": {
+        "xuanze": {
+          "file": "subjects/1/xuanze.json",
+          "papers": 25,
+          "questions": 1875,
+          "kb": 675
+        },
+        "anli": {
+          "file": "subjects/1/anli.json",
+          "papers": 25,
+          "questions": 75,
+          "kb": 151
+        },
+        "lunwen": {
+          "file": "subjects/1/lunwen.json",
+          "papers": 24,
+          "questions": 49,
+          "kb": 59
+        }
+      }
+    },
+    {
+      "km_id": 3,
+      "name": "系统分析师",
+      "grade": "高级",
+      "types": {
+        "xuanze": {
+          "file": "subjects/3/xuanze.json",
+          "papers": 11,
+          "questions": 825,
+          "kb": 372
+        },
+        "anli": {
+          "file": "subjects/3/anli.json",
+          "papers": 11,
+          "questions": 55,
+          "kb": 121
+        },
+        "lunwen": {
+          "file": "subjects/3/lunwen.json",
+          "papers": 11,
+          "questions": 44,
+          "kb": 50
+        }
+      }
+    },
+    {
+      "km_id": 4,
+      "name": "系统架构设计师",
+      "grade": "高级",
+      "types": {
+        "xuanze": {
+          "file": "subjects/4/xuanze.json",
+          "papers": 10,
+          "questions": 750,
+          "kb": 390
+        },
+        "anli": {
+          "file": "subjects/4/anli.json",
+          "papers": 10,
+          "questions": 50,
+          "kb": 119
+        },
+        "lunwen": {
+          "file": "subjects/4/lunwen.json",
+          "papers": 10,
+          "questions": 40,
+          "kb": 50
+        }
+      }
+    },
+    {
+      "km_id": 5,
+      "name": "网络规划设计师",
+      "grade": "高级",
+      "types": {
+        "xuanze": {
+          "file": "subjects/5/xuanze.json",
+          "papers": 11,
+          "questions": 825,
+          "kb": 374
+        },
+        "anli": {
+          "file": "subjects/5/anli.json",
+          "papers": 11,
+          "questions": 33,
+          "kb": 83
+        },
+        "lunwen": {
+          "file": "subjects/5/lunwen.json",
+          "papers": 11,
+          "questions": 23,
+          "kb": 24
+        }
+      }
+    },
+    {
+      "km_id": 19,
+      "name": "系统规划与管理师",
+      "grade": "高级",
+      "types": {
+        "xuanze": {
+          "file": "subjects/19/xuanze.json",
+          "papers": 3,
+          "questions": 225,
+          "kb": 80
+        },
+        "anli": {
+          "file": "subjects/19/anli.json",
+          "papers": 3,
+          "questions": 9,
+          "kb": 18
+        },
+        "lunwen": {
+          "file": "subjects/19/lunwen.json",
+          "papers": 3,
+          "questions": 6,
+          "kb": 7
+        }
+      }
+    },
+    {
+      "km_id": 2,
+      "name": "系统集成项目管理工程师",
+      "grade": "中级",
+      "types": {
+        "xuanze": {
+          "file": "subjects/2/xuanze.json",
+          "papers": 23,
+          "questions": 1725,
+          "kb": 586
+        },
+        "anli": {
+          "file": "subjects/2/anli.json",
+          "papers": 23,
+          "questions": 99,
+          "kb": 185
+        }
+      }
+    },
+    {
+      "km_id": 6,
+      "name": "软件设计师",
+      "grade": "中级",
+      "types": {
+        "xuanze": {
+          "file": "subjects/6/xuanze.json",
+          "papers": 21,
+          "questions": 1506,
+          "kb": 679
+        },
+        "anli": {
+          "file": "subjects/6/anli.json",
+          "papers": 23,
+          "questions": 137,
+          "kb": 281
+        }
+      }
+    },
+    {
+      "km_id": 7,
+      "name": "网络工程师",
+      "grade": "中级",
+      "types": {
+        "xuanze": {
+          "file": "subjects/7/xuanze.json",
+          "papers": 23,
+          "questions": 1725,
+          "kb": 554
+        },
+        "anli": {
+          "file": "subjects/7/anli.json",
+          "papers": 23,
+          "questions": 99,
+          "kb": 224
+        }
+      }
+    },
+    {
+      "km_id": 8,
+      "name": "信息系统监理师",
+      "grade": "中级",
+      "types": {
+        "xuanze": {
+          "file": "subjects/8/xuanze.json",
+          "papers": 21,
+          "questions": 1575,
+          "kb": 458
+        },
+        "anli": {
+          "file": "subjects/8/anli.json",
+          "papers": 21,
+          "questions": 104,
+          "kb": 197
+        }
+      }
+    },
+    {
+      "km_id": 10,
+      "name": "数据库系统工程师",
+      "grade": "中级",
+      "types": {
+        "xuanze": {
+          "file": "subjects/10/xuanze.json",
+          "papers": 11,
+          "questions": 825,
+          "kb": 374
+        },
+        "anli": {
+          "file": "subjects/10/anli.json",
+          "papers": 11,
+          "questions": 55,
+          "kb": 141
+        }
+      }
+    },
+    {
+      "km_id": 12,
+      "name": "软件评测师",
+      "grade": "中级",
+      "types": {
+        "xuanze": {
+          "file": "subjects/12/xuanze.json",
+          "papers": 10,
+          "questions": 750,
+          "kb": 295
+        },
+        "anli": {
+          "file": "subjects/12/anli.json",
+          "papers": 10,
+          "questions": 50,
+          "kb": 75
+        }
+      }
+    },
+    {
+      "km_id": 13,
+      "name": "嵌入式系统设计师",
+      "grade": "中级",
+      "types": {
+        "xuanze": {
+          "file": "subjects/13/xuanze.json",
+          "papers": 9,
+          "questions": 675,
+          "kb": 233
+        },
+        "anli": {
+          "file": "subjects/13/anli.json",
+          "papers": 9,
+          "questions": 45,
+          "kb": 117
+        }
+      }
+    },
+    {
+      "km_id": 14,
+      "name": "电子商务设计师",
+      "grade": "中级",
+      "types": {
+        "xuanze": {
+          "file": "subjects/14/xuanze.json",
+          "papers": 10,
+          "questions": 750,
+          "kb": 216
+        },
+        "anli": {
+          "file": "subjects/14/anli.json",
+          "papers": 10,
+          "questions": 50,
+          "kb": 118
+        }
+      }
+    },
+    {
+      "km_id": 11,
+      "name": "多媒体应用设计师",
+      "grade": "中级",
+      "types": {
+        "xuanze": {
+          "file": "subjects/11/xuanze.json",
+          "papers": 8,
+          "questions": 600,
+          "kb": 197
+        },
+        "anli": {
+          "file": "subjects/11/anli.json",
+          "papers": 8,
+          "questions": 33,
+          "kb": 55
+        }
+      }
+    },
+    {
+      "km_id": 9,
+      "name": "信息系统管理工程师",
+      "grade": "中级",
+      "types": {
+        "xuanze": {
+          "file": "subjects/9/xuanze.json",
+          "papers": 10,
+          "questions": 750,
+          "kb": 280
+        },
+        "anli": {
+          "file": "subjects/9/anli.json",
+          "papers": 10,
+          "questions": 49,
+          "kb": 92
+        }
+      }
+    },
+    {
+      "km_id": 18,
+      "name": "信息安全工程师",
+      "grade": "中级",
+      "types": {
+        "xuanze": {
+          "file": "subjects/18/xuanze.json",
+          "papers": 4,
+          "questions": 300,
+          "kb": 133
+        },
+        "anli": {
+          "file": "subjects/18/anli.json",
+          "papers": 4,
+          "questions": 21,
+          "kb": 29
+        }
+      }
+    },
+    {
+      "km_id": 15,
+      "name": "程序员",
+      "grade": "初级",
+      "types": {
+        "xuanze": {
+          "file": "subjects/15/xuanze.json",
+          "papers": 21,
+          "questions": 1575,
+          "kb": 493
+        },
+        "anli": {
+          "file": "subjects/15/anli.json",
+          "papers": 21,
+          "questions": 116,
+          "kb": 166
+        }
+      }
+    },
+    {
+      "km_id": 17,
+      "name": "信息处理技术员",
+      "grade": "初级",
+      "types": {
+        "xuanze": {
+          "file": "subjects/17/xuanze.json",
+          "papers": 22,
+          "questions": 1650,
+          "kb": 439
+        },
+        "anli": {
+          "file": "subjects/17/anli.json",
+          "papers": 19,
+          "questions": 94,
+          "kb": 82
+        }
+      }
+    },
+    {
+      "km_id": 16,
+      "name": "网络管理员",
+      "grade": "初级",
+      "types": {
+        "xuanze": {
+          "file": "subjects/16/xuanze.json",
+          "papers": 21,
+          "questions": 1575,
+          "kb": 444
+        },
+        "anli": {
+          "file": "subjects/16/anli.json",
+          "papers": 21,
+          "questions": 92,
+          "kb": 204
+        }
+      }
+    }
+  ]
+}
