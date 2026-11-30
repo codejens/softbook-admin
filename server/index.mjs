@@ -3,7 +3,6 @@ import express from 'express'
 import fs from 'fs'
 import multer from 'multer'
 import path from 'path'
-import { fileURLToPath } from 'url'
 import { authMiddleware, code2Session, optionalAuth, signToken } from './auth.mjs'
 import {
   AD_UNLOCK_DAILY_CAP,
@@ -238,8 +237,7 @@ app.use((err, _req, res, _next) => {
 
 export { app }
 
-const isMain = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)
-if (isMain) {
+if (process.env.NO_AUTO_LISTEN !== '1') {
   app.listen(serverConfig.port, () => {
     console.log(`SoftBook API 服务已启动: http://0.0.0.0:${serverConfig.port}`)
   })
