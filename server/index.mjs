@@ -22,14 +22,21 @@ import {
   getSyncDoc,
   hasBeenInvited,
   incrementAdUnlock,
+  listAvailableSeasonIds,
   listRank,
+  listRegionRank,
+  listSeasonPersonalRank,
   markOrderPaid,
   patchSyncProfile,
   recordInvite,
   saveOrder,
   saveSyncDoc,
+  switchUserProvince,
   upsertRank,
+  upsertSeasonRank,
 } from './store.mjs'
+import { PROVINCES, extractClientIp, lookupIpProvince } from './region.mjs'
+import { getSeasonForDate, parseSeasonMeta } from './seasons.mjs'
 import { createJsapiOrder, decryptPayNotify, isWxPayConfigured } from './wxpay.mjs'
 
 const ALLOWED_AVATAR_EXT = new Set(['.png', '.jpg', '.jpeg', '.webp', '.gif'])
@@ -109,12 +116,39 @@ app.post('/api/upload/avatar', authMiddleware, upload.single('file'), (req, res)
 // ── 排行榜 ────────────────────────────────────────────────
 
 app.post('/api/rank', authMiddleware, (req, res) => {
-  upsertRank(req.openid, req.body || {})
-  res.json({ code: 0, ok: true })
+  const body = req.body || {}
+  upsertRank(req.openid, body)
+  const currentSeason = getSeasonForDate(new Date(), serverConfig.examSchedule)
+  const ipProvince = lookupIpProvince(extractClientIp(req))
+  const seasonRes = upsertSeasonRank(currentSeason.id, req.openid, body, ipProvince)
+  res.json({
+    code: 0,
+    ok: true,
+    season: currentSeason,
+    province: seasonRes.record.province,
+    provinceSwitched: seasonRes.record.provinceSwitched,
+    seasonCorrect: seasonRes.record.seasonCorrect,
+    acceptedDelta: seasonRes.acceptedDelta,
+    dailyRemaining: seasonRes.dailyRemaining,
+  })
 })
 
 app.get('/api/rank', optionalAuth, (req, res) => {
-  const board = String(req.query.board || 'score')
+  const board = String(req.query.board || 'correct')
+  const reqSeasonId = String(req.query.season || '').trim()
+  const schedule = serverConfig.examSchedule
+  const currentSeason = getSeasonForDate(new Date(), schedule)
+
+  if (reqSeasonId || board === 'correct') {
+    const activeSeason = parseSeasonMeta(reqSeasonId, schedule, currentSeason.id) || currentSeason
+    const seasonBoard = board === 'score' ? 'score' : 'correct'
+    const rows = listSeasonPersonalRank(activeSeason.id, seasonBoard, 50, req.openid || '')
+    const seasons = listAvailableSeasonIds(currentSeason.id)
+      .map((id) => parseSeasonMeta(id, schedule, currentSeason.id))
+      .filter(Boolean)
+    return res.json({ code: 0, data: rows, season: activeSeason, seasons })
+  }
+
   const rows = listRank(board, 50).map((row) => ({
     nick: row.nick,
     avatar: row.avatar,
@@ -126,6 +160,50 @@ app.get('/api/rank', optionalAuth, (req, res) => {
     isMe: Boolean(req.openid && row.openid === req.openid),
   }))
   res.json({ code: 0, data: rows })
+})
+
+app.get('/api/rank/region', optionalAuth, (req, res) => {
+  const schedule = serverConfig.examSchedule
+  const currentSeason = getSeasonForDate(new Date(), schedule)
+  const reqSeasonId = String(req.query.season || '').trim()
+  const activeSeason = parseSeasonMeta(reqSeasonId, schedule, currentSeason.id) || currentSeason
+  const metric = ['correct', 'avg', 'pass'].includes(String(req.query.metric || ''))
+    ? String(req.query.metric)
+    : 'correct'
+  const ipProvince = lookupIpProvince(extractClientIp(req))
+  const { list, myRegion } = listRegionRank(activeSeason.id, metric, req.openid || '', ipProvince)
+  const seasons = listAvailableSeasonIds(currentSeason.id)
+    .map((id) => parseSeasonMeta(id, schedule, currentSeason.id))
+    .filter(Boolean)
+
+  res.json({
+    code: 0,
+    data: {
+      season: activeSeason,
+      seasons,
+      metric,
+      list,
+      myRegion,
+      provinces: PROVINCES,
+    },
+  })
+})
+
+app.post('/api/rank/province', authMiddleware, (req, res) => {
+  try {
+    const currentSeason = getSeasonForDate(new Date(), serverConfig.examSchedule)
+    const ipProvince = lookupIpProvince(extractClientIp(req))
+    const result = switchUserProvince(currentSeason.id, req.openid, req.body?.province, ipProvince)
+    res.json({
+      code: 0,
+      ok: true,
+      province: result.record.province,
+      provinceSwitched: result.record.provinceSwitched,
+      msg: result.msg,
+    })
+  } catch (err) {
+    res.status(err?.statusCode || 400).json({ code: 1, msg: err?.message || '切换省份失败' })
+  }
 })
 
 // ── 会员体系 ──────────────────────────────────────────────

@@ -1,0 +1,22 @@
+# 将下方 yourdomain.com 替换为你的实际域名，并确认 DNS 已将子域名 A 记录指向当前服务器 IP。
+# 复制到 /etc/caddy/Caddyfile 后执行: sudo systemctl reload caddy
+
+# 1. 小程序后端 API（对应 server/index.mjs，端口 3752）
+api.yourdomain.com {
+    encode gzip
+    reverse_proxy 127.0.0.1:3752
+}
+
+# 2. 题库管理后台（对应 admin/server.mjs，端口 3751）
+# 若仅临时维护使用，平时可用 `pm2 stop softbook-admin` 关闭进程
+admin.yourdomain.com {
+    encode gzip
+    reverse_proxy 127.0.0.1:3751
+}
+
+# 3. （可选）自建题库静态 CDN（若将导出的 exam/ 目录放到服务器磁盘，可取消下方注释）
+# exam.yourdomain.com {
+#     encode gzip
+#     root * /var/www/softbook-exam
+#     file_server
+# }

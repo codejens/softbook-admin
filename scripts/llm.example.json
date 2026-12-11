@@ -1,0 +1,8 @@
+{
+  "baseUrl": "https://generativelanguage.googleapis.com/v1beta/openai",
+  "apiKey": "AIza-your-gemini-api-key",
+  "model": "gemini-2.5-flash",
+  "concurrency": 5,
+  "batchSize": 5,
+  "timeoutMs": 60000
+}

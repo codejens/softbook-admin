@@ -11,7 +11,7 @@
     <div class="header-row">
       <div>
         <h1>软考题库管理</h1>
-        <p class="sub">历年真题 · 模拟试卷 · 图片上传</p>
+        <p class="sub">历年真题 · 模拟试卷 · 图片上传 · AI 批量解析</p>
       </div>
       <div class="header-actions">
         <span id="userLabel" class="muted"></span>
@@ -23,6 +23,7 @@
       <button type="button" class="mode-tab active" data-mode="bank">历年真题</button>
       <button type="button" class="mode-tab" data-mode="mock">模拟试卷</button>
       <button type="button" class="mode-tab" data-mode="nav">导航(nav.json)</button>
+      <button type="button" class="mode-tab" data-mode="ai">AI 批量解析</button>
     </div>
   </header>
 
@@ -95,7 +96,10 @@
               </div>
             </div>
             <div class="field">
-              <label>解析</label>
+              <div class="field-head">
+                <label>解析</label>
+                <button type="button" id="btnGenOneJx" class="btn sm primary">✨ AI 生成本题解析</button>
+              </div>
               <textarea id="fJx" rows="4"></textarea>
             </div>
             <div class="form-actions">
@@ -155,6 +159,141 @@
           </div>
         </div>
         <div id="navList" class="nav-list"></div>
+      </div>
+
+      <!-- AI 批量解析 -->
+      <div id="aiEditor" class="editor hidden">
+        <div class="toolbar">
+          <div>
+            <strong>AI 批量解析</strong>
+            <span class="muted">本地断点续传生成题目解析 (jx)，落盘至 admin/data/exam/subjects/ 后上传覆盖 CDN 即可</span>
+          </div>
+          <div class="toolbar-actions">
+            <button type="button" id="btnAiSync" class="btn">同步全部题库到本地</button>
+            <button type="button" id="btnAiRefreshStats" class="btn primary">刷新统计</button>
+          </div>
+        </div>
+
+        <div class="ai-body">
+          <div class="ai-card">
+            <div class="ai-card-head">
+              <strong>1. 大模型接口配置（OpenAI 兼容）</strong>
+              <span id="aiCfgStatus" class="muted"></span>
+            </div>
+            <div class="ai-presets">
+              <span class="muted">快速预设：</span>
+              <button type="button" class="btn sm ai-preset-btn" data-preset="gemini">Gemini (官方)</button>
+              <button type="button" class="btn sm ai-preset-btn" data-preset="geminiLite">Gemini Flash-Lite</button>
+              <button type="button" class="btn sm ai-preset-btn" data-preset="deepseek">DeepSeek</button>
+              <button type="button" class="btn sm ai-preset-btn" data-preset="qwen">通义千问</button>
+              <button type="button" class="btn sm ai-preset-btn" data-preset="doubao">豆包 (方舟)</button>
+              <button type="button" class="btn sm ai-preset-btn" data-preset="ollama">本地 Ollama</button>
+            </div>
+            <div class="ai-grid">
+              <div class="field inline">
+                <label>API Base URL</label>
+                <input id="aiBaseUrl" type="text" placeholder="https://generativelanguage.googleapis.com/v1beta/openai" />
+              </div>
+              <div class="field inline">
+                <label>模型名称 (model)</label>
+                <input id="aiModel" type="text" placeholder="gemini-2.5-flash" />
+              </div>
+              <div class="field inline">
+                <label>API Key（留空则沿用已保存密钥）</label>
+                <input id="aiApiKey" type="password" placeholder="sk-..." autocomplete="off" />
+              </div>
+              <div class="field inline sm-col">
+                <label>并发数</label>
+                <input id="aiConcurrency" type="number" min="1" max="20" value="5" />
+              </div>
+              <div class="field inline sm-col">
+                <label>选择题每批题数</label>
+                <input id="aiBatchSize" type="number" min="1" max="10" value="5" />
+              </div>
+            </div>
+            <div class="ai-actions">
+              <button type="button" id="btnAiSaveCfg" class="btn primary">保存配置</button>
+              <button type="button" id="btnAiTestCfg" class="btn">测试连通</button>
+            </div>
+          </div>
+
+          <div class="ai-card">
+            <div class="ai-card-head">
+              <strong>2. 批量任务控制与实时进度</strong>
+              <span id="aiJobBadge" class="badge idle">空闲</span>
+            </div>
+            <div class="ai-controls">
+              <div class="ai-opt-group">
+                <span class="ai-opt-label">题型：</span>
+                <label class="check"><input type="checkbox" class="ai-type-cb" value="xuanze" checked /> 综合知识</label>
+                <label class="check"><input type="checkbox" class="ai-type-cb" value="anli" checked /> 案例</label>
+                <label class="check"><input type="checkbox" class="ai-type-cb" value="lunwen" checked /> 论文</label>
+              </div>
+              <div class="ai-opt-group">
+                <span class="ai-opt-label">带图题：</span>
+                <select id="aiImageMode" class="ai-select">
+                  <option value="all">全部处理</option>
+                  <option value="skip">跳过含图题</option>
+                  <option value="only">仅处理含图题</option>
+                </select>
+                <label class="check"><input type="checkbox" id="aiVision" /> 视觉模式(自动转Base64附图，推荐 Gemini)</label>
+                <label class="check"><input type="checkbox" id="aiForce" /> 覆盖已有解析</label>
+              </div>
+              <div class="ai-opt-group">
+                <span class="ai-opt-label">条数上限(0=不限)：</span>
+                <input id="aiLimit" type="number" min="0" value="0" class="ai-limit-input" />
+              </div>
+            </div>
+            <div class="ai-actions">
+              <button type="button" id="btnAiStart" class="btn success">开始批量生成</button>
+              <button type="button" id="btnAiStop" class="btn danger" disabled>停止任务</button>
+              <button type="button" id="btnAiSelectAll" class="btn sm">全选科目</button>
+              <button type="button" id="btnAiClearSel" class="btn sm">清空勾选</button>
+              <span class="muted">（未勾选科目时默认处理全部 19 个科目；建议先填上限 10 试跑）</span>
+            </div>
+
+            <div class="ai-progress-wrap">
+              <div class="ai-progress-track">
+                <div id="aiProgressBar" class="ai-progress-fill" style="width: 0%"></div>
+              </div>
+              <div id="aiProgressText" class="ai-progress-text">0 / 0 (0%)</div>
+            </div>
+
+            <div class="ai-metrics">
+              <div class="ai-metric"><span class="muted">成功</span><strong id="aiStatOk">0</strong></div>
+              <div class="ai-metric"><span class="muted">失败</span><strong id="aiStatFail">0</strong></div>
+              <div class="ai-metric"><span class="muted">Token 消耗</span><strong id="aiStatTokens">0</strong></div>
+              <div class="ai-metric"><span class="muted">预计剩余</span><strong id="aiStatEta">-</strong></div>
+            </div>
+
+            <div id="aiLogBox" class="ai-log">等待启动任务...</div>
+          </div>
+
+          <div class="ai-card">
+            <div class="ai-card-head">
+              <strong>3. 题库解析覆盖率</strong>
+              <span id="aiStatsSummary" class="muted">加载中...</span>
+            </div>
+            <div class="ai-table-wrap">
+              <table class="ai-table">
+                <thead>
+                  <tr>
+                    <th style="width: 36px"><input type="checkbox" id="aiCheckAllRows" /></th>
+                    <th>科目</th>
+                    <th>题型</th>
+                    <th>本地状态</th>
+                    <th>总题数</th>
+                    <th>已解析</th>
+                    <th>待生成</th>
+                    <th>含图题</th>
+                    <th style="width: 150px">覆盖率</th>
+                  </tr>
+                </thead>
+                <tbody id="aiStatsTable"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
       </div>
     </section>
   </main>

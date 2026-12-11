@@ -38,6 +38,17 @@ import {
   createEmptyMock,
   resolveMockQuestions,
 } from './data-store.mjs'
+import {
+  generateSingleExplanation,
+  getPublicLlmConfig,
+  isUsableApiKey,
+  loadLlmConfig,
+  runExplanationJob,
+  saveLlmConfig,
+  scanExplanationStats,
+  syncMissingBanksFromCdn,
+  testLlmConnection,
+} from './jx-engine.mjs'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const app = express()
@@ -402,6 +413,205 @@ app.post('/api/rebuild', async (_req, res) => {
   } catch (err) {
     sendErr(res, err, 500)
   }
+})
+
+/** ---------- AI 解析生成 API ---------- */
+
+const MAX_AI_LOGS = 200
+let aiJob = {
+  status: 'idle',
+  startedAt: 0,
+  finishedAt: 0,
+  total: 0,
+  done: 0,
+  ok: 0,
+  fail: 0,
+  promptTokens: 0,
+  completionTokens: 0,
+  etaSec: 0,
+  error: '',
+  logs: [],
+  failedSamples: [],
+  options: null,
+}
+let aiJobStopFlag = false
+
+function appendAiLog(msg) {
+  const now = new Date()
+  const hh = String(now.getHours()).padStart(2, '0')
+  const mm = String(now.getMinutes()).padStart(2, '0')
+  const ss = String(now.getSeconds()).padStart(2, '0')
+  aiJob.logs.push(`[${hh}:${mm}:${ss}] ${msg}`)
+  if (aiJob.logs.length > MAX_AI_LOGS) {
+    aiJob.logs.splice(0, aiJob.logs.length - MAX_AI_LOGS)
+  }
+}
+
+app.get('/api/ai/config', (_req, res) => {
+  try {
+    res.json({ ok: true, config: getPublicLlmConfig() })
+  } catch (err) {
+    sendErr(res, err, 500)
+  }
+})
+
+app.put('/api/ai/config', (req, res) => {
+  try {
+    const config = saveLlmConfig(req.body || {})
+    res.json({ ok: true, config, msg: '模型配置已保存' })
+  } catch (err) {
+    sendErr(res, err, 400)
+  }
+})
+
+app.post('/api/ai/test', async (req, res) => {
+  try {
+    const result = await testLlmConnection(req.body || {})
+    res.json({ ok: true, ...result })
+  } catch (err) {
+    sendErr(res, err, 400)
+  }
+})
+
+app.get('/api/ai/stats', async (req, res) => {
+  try {
+    const stats = await scanExplanationStats({ fetchMissing: req.query.remote === '1' })
+    res.json({ ok: true, ...stats })
+  } catch (err) {
+    sendErr(res, err, 500)
+  }
+})
+
+app.post('/api/ai/sync', async (_req, res) => {
+  try {
+    const result = await syncMissingBanksFromCdn({})
+    const msg = `同步完成：新增 ${result.synced} 个，已存在 ${result.skipped} 个${result.failed ? `，失败 ${result.failed} 个` : ''}`
+    res.json({ ok: true, ...result, msg })
+  } catch (err) {
+    sendErr(res, err, 500)
+  }
+})
+
+app.post('/api/ai/explain-one', async (req, res) => {
+  try {
+    const { subjectName, year, half, type, question, vision } = req.body || {}
+    const result = await generateSingleExplanation({ subjectName, year, half, type, question, vision })
+    res.json({ ok: true, ...result })
+  } catch (err) {
+    sendErr(res, err, 400)
+  }
+})
+
+app.get('/api/ai/job', (_req, res) => {
+  res.json({ ok: true, job: aiJob })
+})
+
+app.post('/api/ai/job/start', (req, res) => {
+  if (aiJob.status === 'running' || aiJob.status === 'stopping') {
+    return res.status(409).json({ ok: false, msg: '已有批量解析任务正在运行' })
+  }
+
+  const body = req.body || {}
+  const overrides = body.overrides || {}
+  const cfg = loadLlmConfig(overrides)
+  if (!isUsableApiKey(cfg.apiKey, cfg.baseUrl)) {
+    return sendErr(res, new Error('未配置有效 API Key，请先填写并保存模型配置'), 400)
+  }
+
+  const jobOpts = {
+    kmIds: Array.isArray(body.kmIds) && body.kmIds.length ? body.kmIds : null,
+    types: Array.isArray(body.types) && body.types.length ? body.types : null,
+    imageMode: ['all', 'skip', 'only'].includes(body.imageMode) ? body.imageMode : 'all',
+    vision: Boolean(body.vision),
+    force: Boolean(body.force),
+    limit: Math.max(0, Number(body.limit) || 0),
+    concurrency: body.concurrency ? Number(body.concurrency) : cfg.concurrency,
+    batchSize: body.batchSize ? Number(body.batchSize) : cfg.batchSize,
+    saveEvery: Math.max(1, Number(body.saveEvery) || 20),
+    overrides,
+  }
+
+  aiJobStopFlag = false
+  aiJob = {
+    status: 'running',
+    startedAt: Date.now(),
+    finishedAt: 0,
+    total: 0,
+    done: 0,
+    ok: 0,
+    fail: 0,
+    promptTokens: 0,
+    completionTokens: 0,
+    etaSec: 0,
+    error: '',
+    logs: [],
+    failedSamples: [],
+    options: {
+      kmIds: jobOpts.kmIds,
+      types: jobOpts.types,
+      imageMode: jobOpts.imageMode,
+      vision: jobOpts.vision,
+      force: jobOpts.force,
+      limit: jobOpts.limit,
+    },
+  }
+  appendAiLog('任务已启动，正在扫描/加载题库...')
+
+  runExplanationJob(jobOpts, {
+    shouldStop: () => aiJobStopFlag,
+    onLog: (line) => appendAiLog(line),
+    onProgress: (snap) => {
+      aiJob.total = snap.total
+      aiJob.done = snap.done
+      aiJob.ok = snap.ok
+      aiJob.fail = snap.fail
+      aiJob.promptTokens = snap.promptTokens
+      aiJob.completionTokens = snap.completionTokens
+      aiJob.etaSec = snap.etaSec
+      aiJob.failedSamples = snap.failedSamples || []
+    },
+  })
+    .then((summary) => {
+      aiJob.status = summary.status
+      aiJob.total = summary.total
+      aiJob.done = summary.done
+      aiJob.ok = summary.ok
+      aiJob.fail = summary.fail
+      aiJob.promptTokens = summary.promptTokens
+      aiJob.completionTokens = summary.completionTokens
+      aiJob.etaSec = 0
+      aiJob.failedSamples = (summary.failedItems || []).slice(-20)
+      aiJob.finishedAt = Date.now()
+    })
+    .catch((err) => {
+      const s = err?.summary
+      if (s) {
+        aiJob.total = s.total
+        aiJob.done = s.done
+        aiJob.ok = s.ok
+        aiJob.fail = s.fail
+        aiJob.promptTokens = s.promptTokens
+        aiJob.completionTokens = s.completionTokens
+        aiJob.failedSamples = (s.failedItems || []).slice(-20)
+      }
+      aiJob.status = 'error'
+      aiJob.error = String(err?.message || err)
+      aiJob.etaSec = 0
+      aiJob.finishedAt = Date.now()
+      appendAiLog(`任务异常中止: ${aiJob.error}`)
+    })
+
+  res.json({ ok: true, job: aiJob })
+})
+
+app.post('/api/ai/job/stop', (_req, res) => {
+  if (aiJob.status !== 'running' && aiJob.status !== 'stopping') {
+    return res.json({ ok: true, msg: '当前没有运行中的任务' })
+  }
+  aiJobStopFlag = true
+  aiJob.status = 'stopping'
+  appendAiLog('收到停止请求，正在等待进行中的请求完成后保存进度...')
+  res.json({ ok: true, msg: '已发送停止指令，正在保存当前进度...' })
 })
 
 app.listen(PORT, () => {

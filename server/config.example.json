@@ -5,6 +5,7 @@
   "jwtSecret": "please-change-this-random-secret",
   "publicBaseUrl": "",
   "devMode": false,
+  "examSchedule": {},
   "wxPay": {
     "mchId": "",
     "serialNo": "",

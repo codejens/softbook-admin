@@ -28,6 +28,7 @@ function loadConfig() {
       process.env.DEV_MODE !== undefined
         ? process.env.DEV_MODE === 'true' || process.env.DEV_MODE === '1'
         : Boolean(cfg.devMode),
+    examSchedule: cfg.examSchedule && typeof cfg.examSchedule === 'object' ? cfg.examSchedule : {},
     wxPay: {
       mchId: process.env.WXPAY_MCH_ID || cfg.wxPay.mchId || '',
       serialNo: process.env.WXPAY_SERIAL_NO || cfg.wxPay.serialNo || '',

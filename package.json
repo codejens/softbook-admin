@@ -7,15 +7,19 @@
     "export:questions": "node scripts/export-questions.mjs",
     "normalize:exam": "node scripts/normalize-exam.mjs",
     "generate:exam-loader": "node scripts/generate-exam-loader.mjs",
+    "generate:jx": "node scripts/generate-explanations.mjs",
     "update:exam": "node scripts/export-questions.mjs && node scripts/normalize-exam.mjs",
     "admin": "node admin/server.mjs",
-    "server": "node server/index.mjs"
+    "server": "node server/index.mjs",
+    "sync:deploy": "node scripts/sync-deploy.mjs",
+    "sync:deploy:push": "node scripts/sync-deploy.mjs --push"
   },
   "keywords": [],
   "author": "",
   "license": "",
   "dependencies": {
     "express": "^4.21.2",
+    "ip2region": "^4.0.1",
     "multer": "^1.4.5-lts.1"
   },
   "devDependencies": {

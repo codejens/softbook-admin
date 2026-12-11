@@ -46,6 +46,10 @@ const state = {
   mockCurIndex: 0,
   examImgBase: '/media/exam/',
   navData: [],
+  aiStats: null,
+  aiSelectedKmIds: new Set(),
+  aiPollTimer: null,
+  aiPrevJobStatus: 'idle',
 }
 
 async function checkAuth() {
@@ -91,13 +95,16 @@ document.querySelectorAll('.mode-tab').forEach((btn) => {
   btn.onclick = () => {
     state.mode = btn.dataset.mode
     document.querySelectorAll('.mode-tab').forEach((b) => b.classList.toggle('active', b === btn))
+    const fullWidth = state.mode === 'nav' || state.mode === 'ai'
     $('bankSidebar').classList.toggle('hidden', state.mode !== 'bank')
     $('mockSidebar').classList.toggle('hidden', state.mode !== 'mock')
-    $('sidebar').classList.toggle('hidden', state.mode === 'nav')
-    $('layout').classList.toggle('nav-mode', state.mode === 'nav')
+    $('sidebar').classList.toggle('hidden', fullWidth)
+    $('layout').classList.toggle('nav-mode', fullWidth)
     hideEditors()
+    if (state.mode !== 'ai') stopAiPolling()
     if (state.mode === 'mock') loadMockList()
     if (state.mode === 'nav') loadNavEditor()
+    if (state.mode === 'ai') loadAiPanel()
   }
 })
 
@@ -106,6 +113,7 @@ function hideEditors() {
   $('bankEditor').classList.add('hidden')
   $('mockEditor').classList.add('hidden')
   $('navEditor').classList.add('hidden')
+  $('aiEditor').classList.add('hidden')
 }
 
 function renderSubjects() {
@@ -318,6 +326,40 @@ $('btnApply').onclick = () => {
   applyFormToCurrent()
   renderQuestionNav()
   toast('已应用到当前题（记得保存全部）')
+}
+
+$('btnGenOneJx').onclick = async () => {
+  const btn = $('btnGenOneJx')
+  if (btn.disabled) return
+  const q = readForm()
+  if (!String(q.q || '').trim()) {
+    toast('请先填写题干')
+    return
+  }
+  btn.disabled = true
+  btn.textContent = '生成中...'
+  try {
+    const data = await api('/api/ai/explain-one', {
+      method: 'POST',
+      body: JSON.stringify({
+        subjectName: state.subject?.name || '',
+        year: state.paper?.year || '',
+        half: state.paper?.half || '',
+        type: state.type,
+        question: q,
+        vision: 'auto',
+      }),
+    })
+    $('fJx').value = data.jx || ''
+    applyFormToCurrent()
+    const totalTok = (data.promptTokens || 0) + (data.completionTokens || 0)
+    toast(`已生成解析（消耗 ${totalTok} tokens），记得保存全部`, 3500)
+  } catch (err) {
+    toast(err.message, 4000)
+  } finally {
+    btn.disabled = false
+    btn.textContent = '✨ AI 生成本题解析'
+  }
 }
 
 $('btnAddQuestion').onclick = () => {
@@ -710,6 +752,321 @@ $('btnSaveNav').onclick = async () => {
   } finally {
     btn.disabled = false
     btn.textContent = '保存 nav.json'
+  }
+}
+
+/** ---------- AI 批量解析 ---------- */
+
+const AI_PRESETS = {
+  gemini: { baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai', model: 'gemini-2.5-flash', vision: true },
+  geminiLite: { baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai', model: 'gemini-2.5-flash-lite', vision: true },
+  deepseek: { baseUrl: 'https://api.deepseek.com/v1', model: 'deepseek-chat', vision: false },
+  qwen: { baseUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1', model: 'qwen-plus', vision: false },
+  doubao: { baseUrl: 'https://ark.cn-beijing.volces.com/api/v3', model: 'doubao-1-5-pro-32k-250115', vision: false },
+  ollama: { baseUrl: 'http://127.0.0.1:11434/v1', model: 'qwen2.5:14b', vision: false },
+}
+
+const AI_TYPE_NAMES = {
+  xuanze: '综合知识',
+  anli: '案例',
+  lunwen: '论文',
+}
+
+const JOB_STATUS_META = {
+  idle: { label: '空闲', cls: 'idle' },
+  running: { label: '运行中', cls: 'running' },
+  stopping: { label: '停止中...', cls: 'running' },
+  done: { label: '已完成', cls: 'done' },
+  stopped: { label: '已停止', cls: 'idle' },
+  error: { label: '异常中止', cls: 'error' },
+}
+
+function escapeHtml(v) {
+  return String(v ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+}
+
+function readAiCfgForm() {
+  return {
+    baseUrl: $('aiBaseUrl').value.trim(),
+    model: $('aiModel').value.trim(),
+    apiKey: $('aiApiKey').value.trim(),
+    concurrency: Number($('aiConcurrency').value) || 5,
+    batchSize: Number($('aiBatchSize').value) || 5,
+  }
+}
+
+function renderAiConfig(cfg) {
+  $('aiBaseUrl').value = cfg.baseUrl || ''
+  $('aiModel').value = cfg.model || ''
+  $('aiApiKey').value = ''
+  $('aiApiKey').placeholder = cfg.hasApiKey
+    ? `已配置 (${cfg.apiKeyMasked || '本地免密'})，留空沿用原密钥`
+    : '请输入 sk-... 密钥'
+  $('aiConcurrency').value = cfg.concurrency || 5
+  $('aiBatchSize').value = cfg.batchSize || 5
+  $('aiCfgStatus').textContent = cfg.hasApiKey
+    ? `当前状态：已配置密钥 (${cfg.apiKeyMasked || '本地'})`
+    : '当前状态：尚未配置 API Key'
+}
+
+function renderAiStats(stats) {
+  state.aiStats = stats
+  const rows = stats?.rows || []
+  const totals = stats?.totals || { total: 0, filled: 0, pending: 0, withImg: 0, syncedBanks: 0, totalBanks: 0 }
+  const pct = totals.total > 0 ? Math.round((totals.filled / totals.total) * 1000) / 10 : 0
+  $('aiStatsSummary').textContent =
+    `已同步 ${totals.syncedBanks}/${totals.totalBanks} 个题库 | 总题数 ${totals.total} | 已解析 ${totals.filled} (${pct}%) | 待生成 ${totals.pending} | 含图题 ${totals.withImg}`
+
+  $('aiStatsTable').innerHTML = rows
+    .map((r) => {
+      const checked = state.aiSelectedKmIds.has(String(r.km_id)) ? 'checked' : ''
+      const rowPct = r.total > 0 ? Math.round((r.filled / r.total) * 100) : 0
+      const syncBadge = r.synced
+        ? '<span class="badge synced">已同步</span>'
+        : '<span class="badge unsynced">仅远程</span>'
+      return `
+        <tr>
+          <td><input type="checkbox" class="ai-row-cb" data-km="${escapeHtml(r.km_id)}" ${checked} /></td>
+          <td>[${escapeHtml(r.grade)}] ${escapeHtml(r.subject)}</td>
+          <td>${AI_TYPE_NAMES[r.type] || escapeHtml(r.type)}</td>
+          <td>${syncBadge}</td>
+          <td>${r.total}</td>
+          <td>${r.filled}</td>
+          <td>${r.pending}</td>
+          <td>${r.withImg === null ? '-' : r.withImg}</td>
+          <td>
+            <div class="ai-bar">
+              <div class="ai-bar-track"><div class="ai-bar-fill" style="width:${rowPct}%"></div></div>
+              <span>${rowPct}%</span>
+            </div>
+          </td>
+        </tr>`
+    })
+    .join('')
+
+  const allKms = [...new Set(rows.map((r) => String(r.km_id)))]
+  $('aiCheckAllRows').checked = allKms.length > 0 && allKms.every((id) => state.aiSelectedKmIds.has(id))
+}
+
+function formatEta(sec) {
+  if (!sec || sec <= 0) return '-'
+  if (sec < 60) return `${sec} 秒`
+  const m = Math.floor(sec / 60)
+  const s = sec % 60
+  return `${m} 分 ${s} 秒`
+}
+
+function renderAiJob(job) {
+  const meta = JOB_STATUS_META[job.status] || JOB_STATUS_META.idle
+  const badge = $('aiJobBadge')
+  badge.textContent = job.error && job.status === 'error' ? `${meta.label}: ${job.error}` : meta.label
+  badge.className = `badge ${meta.cls}`
+
+  const total = job.total || 0
+  const done = job.done || 0
+  const pct = total > 0 ? Math.min(100, Math.round((done / total) * 1000) / 10) : 0
+  $('aiProgressBar').style.width = `${pct}%`
+  $('aiProgressText').textContent = `${done} / ${total} (${pct}%)`
+  $('aiStatOk').textContent = String(job.ok || 0)
+  $('aiStatFail').textContent = String(job.fail || 0)
+  $('aiStatTokens').textContent = ((job.promptTokens || 0) + (job.completionTokens || 0)).toLocaleString()
+  $('aiStatEta').textContent = job.status === 'running' ? formatEta(job.etaSec) : '-'
+
+  const logBox = $('aiLogBox')
+  const logs = job.logs || []
+  logBox.textContent = logs.length ? logs.join('\n') : '等待启动任务...'
+  logBox.scrollTop = logBox.scrollHeight
+
+  const isBusy = job.status === 'running' || job.status === 'stopping'
+  $('btnAiStart').disabled = isBusy
+  $('btnAiStop').disabled = !isBusy || job.status === 'stopping'
+
+  const wasBusy = state.aiPrevJobStatus === 'running' || state.aiPrevJobStatus === 'stopping'
+  state.aiPrevJobStatus = job.status
+  if (wasBusy && !isBusy) {
+    stopAiPolling()
+    loadAiStats()
+  } else if (isBusy && !state.aiPollTimer && state.mode === 'ai') {
+    startAiPolling()
+  }
+}
+
+function startAiPolling() {
+  if (state.aiPollTimer) return
+  state.aiPollTimer = setInterval(() => {
+    api('/api/ai/job')
+      .then(({ job }) => renderAiJob(job))
+      .catch(() => {})
+  }, 1500)
+}
+
+function stopAiPolling() {
+  if (!state.aiPollTimer) return
+  clearInterval(state.aiPollTimer)
+  state.aiPollTimer = null
+}
+
+async function loadAiStats() {
+  try {
+    const stats = await api('/api/ai/stats')
+    renderAiStats(stats)
+  } catch (err) {
+    toast(err.message)
+  }
+}
+
+async function loadAiPanel() {
+  $('emptyTip').classList.add('hidden')
+  $('aiEditor').classList.remove('hidden')
+  try {
+    const [cfgRes, statsRes, jobRes] = await Promise.all([
+      api('/api/ai/config'),
+      api('/api/ai/stats'),
+      api('/api/ai/job'),
+    ])
+    renderAiConfig(cfgRes.config)
+    renderAiStats(statsRes)
+    renderAiJob(jobRes.job)
+  } catch (err) {
+    toast(err.message)
+  }
+}
+
+document.querySelectorAll('.ai-preset-btn').forEach((btn) => {
+  btn.onclick = () => {
+    const p = AI_PRESETS[btn.dataset.preset]
+    if (!p) return
+    $('aiBaseUrl').value = p.baseUrl
+    $('aiModel').value = p.model
+    if (p.vision) $('aiVision').checked = true
+    toast(`已填入 ${btn.textContent} 默认接口，请填写对应 API Key 后保存`)
+  }
+})
+
+$('btnAiSaveCfg').onclick = async () => {
+  const btn = $('btnAiSaveCfg')
+  btn.disabled = true
+  try {
+    const { config, msg } = await api('/api/ai/config', {
+      method: 'PUT',
+      body: JSON.stringify(readAiCfgForm()),
+    })
+    renderAiConfig(config)
+    toast(msg || '已保存')
+  } catch (err) {
+    toast(err.message)
+  } finally {
+    btn.disabled = false
+  }
+}
+
+$('btnAiTestCfg').onclick = async () => {
+  const btn = $('btnAiTestCfg')
+  btn.disabled = true
+  btn.textContent = '测试中...'
+  try {
+    const res = await api('/api/ai/test', {
+      method: 'POST',
+      body: JSON.stringify(readAiCfgForm()),
+    })
+    toast(`连通成功！模型=${res.model}，耗时 ${res.latencyMs}ms，回复=${res.reply}`, 4000)
+  } catch (err) {
+    toast(`连通失败：${err.message}`, 4500)
+  } finally {
+    btn.disabled = false
+    btn.textContent = '测试连通'
+  }
+}
+
+$('btnAiSync').onclick = async () => {
+  const btn = $('btnAiSync')
+  if (btn.disabled) return
+  btn.disabled = true
+  btn.textContent = '同步中...'
+  try {
+    const res = await api('/api/ai/sync', { method: 'POST' })
+    toast(res.msg || '同步完成', 4000)
+    await loadAiStats()
+  } catch (err) {
+    toast(err.message)
+  } finally {
+    btn.disabled = false
+    btn.textContent = '同步全部题库到本地'
+  }
+}
+
+$('btnAiRefreshStats').onclick = () => loadAiStats()
+
+$('aiStatsTable').addEventListener('change', (e) => {
+  const cb = e.target.closest('.ai-row-cb')
+  if (!cb) return
+  const kmId = cb.dataset.km
+  if (cb.checked) state.aiSelectedKmIds.add(kmId)
+  else state.aiSelectedKmIds.delete(kmId)
+  if (state.aiStats) renderAiStats(state.aiStats)
+})
+
+function toggleAllAiSubjects(checked) {
+  state.aiSelectedKmIds.clear()
+  if (checked && state.aiStats?.rows) {
+    state.aiStats.rows.forEach((r) => state.aiSelectedKmIds.add(String(r.km_id)))
+  }
+  if (state.aiStats) renderAiStats(state.aiStats)
+}
+
+$('aiCheckAllRows').onchange = (e) => toggleAllAiSubjects(e.target.checked)
+$('btnAiSelectAll').onclick = () => toggleAllAiSubjects(true)
+$('btnAiClearSel').onclick = () => toggleAllAiSubjects(false)
+
+$('btnAiStart').onclick = async () => {
+  const types = [...document.querySelectorAll('.ai-type-cb:checked')].map((el) => el.value)
+  if (!types.length) {
+    toast('请至少勾选一种题型')
+    return
+  }
+  const kmIds = [...state.aiSelectedKmIds]
+  const limit = Math.max(0, Number($('aiLimit').value) || 0)
+  if (!kmIds.length && !limit && !confirm('未勾选科目且不限条数，将对全部 19 个科目执行批量生成，确认继续？')) {
+    return
+  }
+  const btn = $('btnAiStart')
+  btn.disabled = true
+  try {
+    const { job } = await api('/api/ai/job/start', {
+      method: 'POST',
+      body: JSON.stringify({
+        kmIds,
+        types,
+        imageMode: $('aiImageMode').value,
+        vision: $('aiVision').checked,
+        force: $('aiForce').checked,
+        limit,
+        concurrency: Number($('aiConcurrency').value) || 5,
+        batchSize: Number($('aiBatchSize').value) || 5,
+        overrides: readAiCfgForm(),
+      }),
+    })
+    renderAiJob(job)
+    startAiPolling()
+    toast('批量生成任务已启动')
+  } catch (err) {
+    btn.disabled = false
+    toast(err.message, 4000)
+  }
+}
+
+$('btnAiStop').onclick = async () => {
+  const btn = $('btnAiStop')
+  btn.disabled = true
+  try {
+    const res = await api('/api/ai/job/stop', { method: 'POST' })
+    toast(res.msg || '已发送停止指令')
+  } catch (err) {
+    toast(err.message)
   }
 }
 
